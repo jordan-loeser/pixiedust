@@ -11,6 +11,8 @@ The applet is only active around match time. Otherwise `isActive` is `false` and
 | Half time                                | Score              | `HT` in orange                 |
 | Up to `postMatchMinutes` after full time | Final score        | `FT` / `AET` / `PENS 4-3`      |
 
+By default a finished match only shows if the team **won** (including on penalties). Draws and losses are hidden as soon as the final whistle goes. Set `showResults: "all"` to show every result.
+
 The home team's crest is on the left and the away team's on the right. If a crest can't be loaded, the team's abbreviation is shown instead.
 
 ## Custom crests
@@ -45,5 +47,6 @@ Full time is estimated as kickoff + 115 minutes when deciding how long to keep s
 | `preMatchMinutes`  | `number` | Start showing this many minutes before kickoff                                              | `30`                 |
 | `postMatchMinutes` | `number` | Keep showing the result this many minutes after the estimated final whistle                 | `90`                 |
 | `timeZone`         | `string` | IANA time zone for kickoff times (the server runs in UTC)                                    | `"America/New_York"` |
-| `eventId`          | `string` | Pin a specific ESPN match and ignore the schedule window. For previews/testing              | n/a                  |
+| `showResults`      | `string` | `"wins"` shows a finished match only if the team won; `"all"` shows every result            | `"wins"`             |
+| `eventId`          | `string` | Pin a specific ESPN match, ignoring the schedule window and `showResults`. For previews     | n/a                  |
 | `league`           | `string` | ESPN league slug for `eventId`, e.g. `"eng.1"`, `"uefa.champions"`. Required with `eventId` | n/a                  |

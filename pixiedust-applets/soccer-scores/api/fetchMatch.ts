@@ -125,6 +125,7 @@ const parseTeam = (competitor: ESPNCompetitor): MatchTeam => {
     homeAway: competitor.homeAway,
     score: parseScore(competitor.score),
     shootoutScore: competitor.shootoutScore ?? null,
+    winner: competitor.winner ?? null,
     color: parseColor(team.color),
     alternateColor: parseColor(team.alternateColor),
     logoUrl: team.logos?.[0]?.href ?? team.logo ?? null,
@@ -222,14 +223,47 @@ export const findNearbyMatchEvent = async (
 };
 
 /**
+ * Whether `teamId` won a finished match, including on penalties. Draws,
+ * losses, and matches the team isn't in are all false.
+ */
+export const didTeamWin = (match: Match, teamId: string): boolean => {
+  const us = [match.home, match.away].find((t) => t.id === teamId);
+  const them = [match.home, match.away].find((t) => t.id !== teamId);
+  if (!us || !them) return false;
+
+  // Trust ESPN's flag when it names a winner...
+  if (us.winner === true) return true;
+  if (them.winner === true) return false;
+
+  // ...otherwise work it out from the score, then the shootout.
+  const ours = Number(us.score);
+  const theirs = Number(them.score);
+  if (Number.isNaN(ours) || Number.isNaN(theirs)) return false;
+  if (ours !== theirs) return ours > theirs;
+  if (us.shootoutScore !== null && them.shootoutScore !== null) {
+    return us.shootoutScore > them.shootoutScore;
+  }
+  return false; // draw
+};
+
+export type ShowableOptions = {
+  preMatchMs: number;
+  postMatchMs: number;
+  /** The team whose result decides `winsOnly` */
+  teamId: string;
+  /** Hide finished matches unless `teamId` won */
+  winsOnly: boolean;
+};
+
+/**
  * Whether a match should be on screen: live, about to kick off, or recently
- * finished. Postponed and cancelled matches are never shown.
+ * finished (only if won, with `winsOnly`). Postponed and cancelled matches
+ * are never shown.
  */
 export const isMatchShowable = (
   match: Match,
   now: number,
-  preMatchMs: number,
-  postMatchMs: number
+  { preMatchMs, postMatchMs, teamId, winsOnly }: ShowableOptions
 ): boolean => {
   const kickoff = match.kickoff.getTime();
   switch (match.state) {
@@ -242,7 +276,8 @@ export const isMatchShowable = (
     case "post":
       return (
         match.completed &&
-        now <= kickoff + ESTIMATED_MATCH_LENGTH_MS + postMatchMs
+        now <= kickoff + ESTIMATED_MATCH_LENGTH_MS + postMatchMs &&
+        (!winsOnly || didTeamWin(match, teamId))
       );
     default:
       return false;
