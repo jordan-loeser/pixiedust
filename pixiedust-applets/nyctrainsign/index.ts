@@ -32,10 +32,12 @@ class NYCTrainSignApplet extends Applet {
   }
 
   async setup() {
+    this.isActive = false;
+    this.sign = undefined;
+
     try {
       // Fetch train times
       this.station = await fetchStation(this.stationId);
-      this.isActive = true;
 
       const trains =
         this.direction === Direction.NORTH
@@ -50,6 +52,7 @@ class NYCTrainSignApplet extends Applet {
         });
 
         await this.sign.setup();
+        this.isActive = true;
       }
     } catch (e) {
       console.error("nyctrainsign setup error:", (e as Error).message);
@@ -57,7 +60,10 @@ class NYCTrainSignApplet extends Applet {
   }
 
   draw() {
-    if (!this.sign) return;
+    if (!this.sign) {
+      this.isDone = true;
+      return;
+    }
 
     this.sign.draw();
 
