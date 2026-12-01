@@ -61,6 +61,21 @@ The renderer runs on Cloud Run (service `pixiedust-express`, region `us-central1
 
 To restore automatic deploys, reconnect the GitHub repository under **Cloud Build → Repositories** in the `smart-led-matrix` project, then drop step 2.
 
+### Linking Spotify
+
+Admin routes are protected by the `ADMIN_TOKEN` environment variable. If it isn't set, they are disabled. To link the Spotify account, open this URL in a browser and approve:
+
+```
+https://<renderer-host>/authenticate/spotify?token=<ADMIN_TOKEN>
+```
+
+The token is held in memory, so relink after every new revision or restart. Moving it to a database is planned. On Cloud Run, read the token with:
+
+```
+$ gcloud run services describe pixiedust-express --project smart-led-matrix --region us-central1 \
+    --format="value(spec.template.spec.containers[0].env)"
+```
+
 ## Press
 
 [Adafruit](https://blog.adafruit.com/2024/01/23/pixiedust-a-web-based-approach-to-creating-graphics-for-pixel-based-displays-such-as-led-matrices/) - January 23, 2024
