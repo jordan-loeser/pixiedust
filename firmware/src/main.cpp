@@ -4,6 +4,7 @@
 #include <Adafruit_Protomatter.h>
 #include <AnimatedGIF.h>
 #include <Adafruit_NeoPixel.h>
+#include <esp_heap_caps.h>
 #include "secrets.h"
 
 #define DEBUG false // REMINDER: set to "false" before uploading as standalone
@@ -36,7 +37,11 @@ Adafruit_NeoPixel statusPixel(1, STATUS_PIN, NEO_GRB + NEO_KHZ800);
 #define WIDTH 128 // Matrix width in pixels
 #define HEIGHT 32 // Matrix height in pixels
 
-uint16_t GIFminimumTime = 10; // Min. repeat time (seconds) until next GIF
+// Networking
+const size_t MAX_GIF_BYTES = 1024 * 1024; // Refuse anything larger (1 MB)
+const uint32_t READ_TIMEOUT_MS = 15000;   // Whole-body download deadline
+const uint32_t BACKOFF_MIN_MS = 1000;     // First retry after a failure
+const uint32_t BACKOFF_MAX_MS = 30000;    // Cap for exponential backoff
 
 // Configuration for Adafruit MatrixPortal
 uint8_t rgbCount = 1;
@@ -55,6 +60,9 @@ Adafruit_Protomatter matrix(
     WIDTH, bitDepth, rgbCount, rgbPins, addrCount, addrPins, clockPin, latchPin, oePin, false);
 
 // FUNCTION DECLARATIONS ---------------------------------------------------
+// A downloaded GIF. The buffer lives in PSRAM and must stay allocated for as
+// long as AnimatedGIF is playing it: the library reads it lazily, frame by
+// frame, so it may only be freed after GIF.close().
 struct GIFData
 {
   uint8_t *pData;
@@ -64,7 +72,9 @@ struct GIFData
 void drawTestGraphic();
 void printWifiStatus();
 void span(uint16_t *src, int16_t x, int16_t y, int16_t width);
-GIFData downloadGIF(const char *url);
+bool downloadGIF(HTTPClient &http, const char *url, GIFData &out);
+void fetchTask(void *);
+void freeGIF(GIFData &gif);
 void setStatus(const char *message, uint32_t color);
 
 // ANIMATEDGIF LIBRARY STUFF -----------------------------------------------
@@ -193,6 +203,14 @@ void err(int x)
   }
 }
 
+// The fetcher hands finished downloads to the player through this queue. It
+// holds one GIF, so at most two buffers exist at once: the one playing and
+// the one waiting.
+QueueHandle_t readyQueue;
+
+// Request URL, including ?device=<DEVICE_ID> when that is defined.
+String requestURL;
+
 void setup()
 {
   delay(2000); // Add a 2-second delay before starting the setup
@@ -208,6 +226,7 @@ void setup()
 
   // Connect to Wi-Fi
   setStatus("Initializing Wi-Fi", YELLOW);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
 
   Serial.print("Connecting to Wi-Fi...");
@@ -235,60 +254,136 @@ void setup()
   // GIF setup
   setStatus("Initializing GIF library", BLUE);
   GIF.begin(LITTLE_ENDIAN_PIXELS);
+
+  requestURL = RENDERER_URL;
+#ifdef DEVICE_ID
+  requestURL += (requestURL.indexOf('?') >= 0 ? "&device=" : "?device=");
+  requestURL += DEVICE_ID;
+#endif
+
+  // Downloads run on core 0 (alongside the Wi-Fi stack) so playback on
+  // core 1 never waits on the network.
+  readyQueue = xQueueCreate(1, sizeof(GIFData));
+  xTaskCreatePinnedToCore(fetchTask, "fetch", 16384, NULL, 1, NULL, 0);
 }
 
-// LOOP - RUNS INFINITELY --------------------------------------------------
+// LOOP - RUNS INFINITELY (PLAYER, CORE 1) ----------------------------------
 
-int8_t GIFincrement = 1;   // +1 = next GIF, -1 = prev, 0 = same
-uint32_t GIFstartTime = 0; // When current GIF started playing
-bool GIFisOpen = false;    // True if GIF is currently open
+GIFData current = {nullptr, 0}; // The GIF being played; owned by loop()
+bool GIFisOpen = false;
+uint32_t endedAt = 0; // millis() when the previous GIF finished, for logging
+
+// Swaps in the waiting GIF if there is one. Returns true if it did.
+bool openNextGIF()
+{
+  GIFData next;
+  if (xQueueReceive(readyQueue, &next, 0) != pdTRUE)
+    return false;
+
+  // Close and free the old GIF only now, after its last frame has played
+  if (GIFisOpen)
+  {
+    GIF.close();
+    GIFisOpen = false;
+  }
+  freeGIF(current);
+
+  if (!GIF.open(next.pData, next.iDataSize, GIFDraw))
+  {
+    Serial.printf("GIF.open failed (error %d)\n", GIF.getLastError());
+    freeGIF(next);
+    return false;
+  }
+
+  current = next;
+  GIFisOpen = true;
+  xPos = (matrix.width() - GIF.getCanvasWidth()) / 2; // Center on matrix
+  yPos = (matrix.height() - GIF.getCanvasHeight()) / 2;
+  matrix.fillScreen(0); // No remnants of the previous GIF
+  if (endedAt)
+    Serial.printf("Switched GIFs %lu ms after the last one ended\n", millis() - endedAt);
+  return true;
+}
 
 void loop()
 {
-  // Change file? Always starts at 1
-  if (GIFincrement)
+  if (!GIFisOpen)
   {
-
-    // If currently playing, stop
-    if (GIFisOpen)
-    {
-      GIF.close();
-      GIFisOpen = false;
-    }
-
-    // Download the gif from the server
-    // Free allocated memory
-    GIFData gifData = downloadGIF(RENDERER_URL);
-
-    if (gifData.pData != nullptr)
-    {
-
-      if (GIF.open(gifData.pData, gifData.iDataSize, GIFDraw))
-      {
-        delete[] gifData.pData; // free data
-        Serial.printf("GIF dimensions: %d x %d\n",
-                      GIF.getCanvasWidth(), GIF.getCanvasHeight());
-        xPos = (matrix.width() - GIF.getCanvasWidth()) / 2; // Center on matrix
-        yPos = (matrix.height() - GIF.getCanvasHeight()) / 2;
-        GIFisOpen = true;
-        GIFstartTime = millis();
-        GIFincrement = 0; // Reset increment flag
-      }
-    }
-    else
-    {
-      Serial.println("No gif data loaded...");
-    }
+    // Nothing to play yet (first boot, or the last GIF failed): wait for one
+    if (!openNextGIF())
+      delay(20);
+    return;
   }
-  else if (GIFisOpen)
+
+  // playFrame returns 1 while frames remain, 0 after the last frame (and
+  // rewinds to the start), and -1 on a decode error.
+  int result = GIF.playFrame(true, NULL);
+  if (result > 0)
   {
-    if (GIF.playFrame(true, NULL) > 0) // Auto resets to start if needed
+    matrix.show();
+    return;
+  }
+  if (result == 0)
+    matrix.show(); // Show the final frame
+
+  endedAt = millis();
+  if (openNextGIF())
+    return;
+
+  if (result < 0)
+  {
+    // A broken GIF can't be replayed; drop it and wait for the next one
+    Serial.println("GIF decode error, dropping it");
+    GIF.close();
+    GIFisOpen = false;
+    freeGIF(current);
+    endedAt = 0;
+  }
+  // Otherwise the next GIF isn't ready yet: keep looping the current one
+  // (playFrame already rewound) rather than freezing on its last frame.
+}
+
+// FETCHER (CORE 0) ---------------------------------------------------------
+
+void fetchTask(void *)
+{
+  // One client for the life of the task so the connection, and its TLS
+  // session, can be reused between requests.
+  HTTPClient http;
+  http.setReuse(true);
+  const char *headerKeys[] = {"X-Applet"};
+  http.collectHeaders(headerKeys, 1);
+
+  uint32_t backoff = BACKOFF_MIN_MS;
+  for (;;)
+  {
+    // Only download once the slot is free, so the waiting GIF is never
+    // more than one GIF old.
+    if (uxQueueSpacesAvailable(readyQueue) == 0)
     {
-      matrix.show();
+      vTaskDelay(pdMS_TO_TICKS(50));
+      continue;
+    }
+
+    if (WiFi.status() != WL_CONNECTED)
+    {
+      Serial.println("Wi-Fi down, reconnecting...");
+      WiFi.reconnect();
+      vTaskDelay(pdMS_TO_TICKS(backoff));
+      backoff = min(backoff * 2, BACKOFF_MAX_MS);
+      continue;
+    }
+
+    GIFData gif;
+    if (downloadGIF(http, requestURL.c_str(), gif))
+    {
+      xQueueSend(readyQueue, &gif, portMAX_DELAY);
+      backoff = BACKOFF_MIN_MS;
     }
     else
     {
-      GIFincrement = 1; // Decode error, proceed to next GIF
+      vTaskDelay(pdMS_TO_TICKS(backoff));
+      backoff = min(backoff * 2, BACKOFF_MAX_MS);
     }
   }
 }
@@ -339,60 +434,79 @@ void printWifiStatus()
   Serial.println(" dBm");
 }
 
-GIFData downloadGIF(const char *url)
+void freeGIF(GIFData &gif)
 {
-  // matrix.fillScreen(0);
-  // matrix.show();
-  setStatus("Downloading GIF", PURPLE);
+  if (gif.pData)
+    heap_caps_free(gif.pData);
+  gif.pData = nullptr;
+  gif.iDataSize = 0;
+}
 
-  HTTPClient http;
+// Downloads one GIF into a fresh PSRAM buffer. On success the caller owns
+// out.pData; on failure nothing is left allocated.
+bool downloadGIF(HTTPClient &http, const char *url, GIFData &out)
+{
+  out = {nullptr, 0};
+  uint32_t started = millis();
 
-  // Start the HTTP request
-  http.begin(url);
+  if (!http.begin(url))
+  {
+    Serial.println("http.begin failed");
+    return false;
+  }
 
-  // Perform the request and handle the response
   int httpCode = http.GET();
-  if (httpCode == HTTP_CODE_OK)
+  if (httpCode != HTTP_CODE_OK)
   {
-    // Get the content length
-    int contentLength = http.getSize();
+    Serial.printf("Failed to download GIF. HTTP %d\n", httpCode);
+    http.end();
+    return false;
+  }
 
-    // Allocate memory for the GIF data
-    uint8_t *pData = new uint8_t[contentLength];
+  int contentLength = http.getSize();
+  if (contentLength <= 0 || (size_t)contentLength > MAX_GIF_BYTES)
+  {
+    // The renderer always sends Content-Length; anything else is unexpected
+    Serial.printf("Unusable Content-Length: %d\n", contentLength);
+    http.end();
+    return false;
+  }
 
-    // Get the response stream
-    WiFiClient *stream = http.getStreamPtr();
+  uint8_t *pData = (uint8_t *)heap_caps_malloc(contentLength, MALLOC_CAP_SPIRAM);
+  if (!pData)
+  {
+    Serial.printf("Out of PSRAM for %d bytes (free: %u)\n", contentLength, ESP.getFreePsram());
+    http.end();
+    return false;
+  }
 
-    // Read the data into the buffer
-    if (stream->readBytes(pData, contentLength) == contentLength)
-    {
-      // Close the connection
-      http.end();
-      setStatus("Downloaded GIF Successfully", BLACK);
-
-      // Create a GIFData struct and populate it
-      GIFData gifData;
-      gifData.pData = pData;
-      gifData.iDataSize = contentLength;
-
-      return gifData;
-    }
+  WiFiClient *stream = http.getStreamPtr();
+  int got = 0;
+  uint32_t deadline = millis() + READ_TIMEOUT_MS;
+  while (got < contentLength && millis() < deadline)
+  {
+    int avail = stream->available();
+    if (avail > 0)
+      got += stream->readBytes(pData + got, min(avail, contentLength - got));
+    else if (!stream->connected())
+      break; // Closed with nothing left to read (data still buffered counts)
     else
-    {
-      Serial.println("Error reading stream into buffer");
-      setStatus("Failed to read stream into buffer", RED);
-    }
+      vTaskDelay(1);
   }
-  else
+
+  String applet = http.header("X-Applet");
+  http.end(); // Keeps the connection open for reuse when the server allows it
+
+  if (got != contentLength)
   {
-    // If the request fails, print the error code
-    Serial.printf("Failed to download GIF. Error code: %d\n", httpCode);
-    setStatus("Failed to download Gif", RED);
+    Serial.printf("Short read: %d of %d bytes\n", got, contentLength);
+    heap_caps_free(pData);
+    return false;
   }
 
-  // Close the connection
-  http.end();
-
-  // If an error occurred, return nullptr for pData and 0 for contentLength
-  return {nullptr, 0};
-};
+  Serial.printf("Downloaded %s%s%d bytes in %lu ms (free PSRAM %u)\n",
+                applet.c_str(), applet.length() ? ": " : "", contentLength,
+                millis() - started, ESP.getFreePsram());
+  out = {pData, contentLength};
+  return true;
+}

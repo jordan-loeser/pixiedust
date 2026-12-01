@@ -170,6 +170,7 @@ app.get("/render", async (req, res) => {
   }
 
   res.set("Content-Type", format === Format.WebP ? "image/webp" : "image/gif");
+  res.set("X-Applet", applet.id); // Logged by the firmware for debugging
   res.send(buffer);
 });
 
