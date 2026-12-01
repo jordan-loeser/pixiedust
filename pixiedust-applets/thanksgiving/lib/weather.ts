@@ -11,8 +11,9 @@ export type WeatherConfig = {
 };
 
 export const NYC: WeatherConfig = {
-  latitude: 40.7397,
-  longitude: -73.9962,
+  // City-level point (lower Manhattan); deliberately not more precise.
+  latitude: 40.71,
+  longitude: -74.01,
   label: "NYC",
   timeZone: "America/New_York",
 };

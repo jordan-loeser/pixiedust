@@ -39,7 +39,7 @@ This is the central abstraction and its rules are only visible across several fi
 
 ### Renderer (`apps/renderer/index.ts`)
 
-Creates **one** JSDOM 128×32 canvas and passes it to every applet; `reset()` clearing that shared canvas is what keeps applets from bleeding into each other. The schedule is hard-coded: applets are instantiated and `scheduler.register(...)`-ed in order, and `Scheduler.getApplet()` hands them out round-robin (registering the same instance twice inserts it twice in the rotation). Also owns the Spotify OAuth flow (`/authenticate/spotify`, `/callback/spotify`) with an in-memory token.
+Creates **one** JSDOM 128×32 canvas and passes it to every applet; `reset()` clearing that shared canvas is what keeps applets from bleeding into each other. The schedule is hard-coded: applets are instantiated and `scheduler.register(...)`-ed in order, and `Scheduler.getApplet()` hands them out round-robin (registering the same instance twice inserts it twice in the rotation). Also owns the Spotify OAuth flow (`/authenticate/spotify`, `/callback/spotify`) with an in-memory token. `/authenticate/spotify` is behind `requireAdmin` (`ADMIN_TOKEN` env var, as `?token=` or `Authorization: Bearer`). With no `ADMIN_TOKEN` it returns 503 instead of opening up. Never echo OAuth tokens in responses, because the repo is public.
 
 Server-side canvas comes from `jsdom` + `node-canvas`, which is why the Dockerfile installs `libcairo2-dev`, `libpango1.0-dev`, `libjpeg-dev`, `libgif-dev`. Deployed to Cloud Run via `cloudbuild.yaml` (see Deploying).
 

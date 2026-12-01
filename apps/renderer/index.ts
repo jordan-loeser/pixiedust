@@ -1,4 +1,5 @@
-import express from "express";
+import { timingSafeEqual } from "crypto";
+import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { JSDOM } from "jsdom";
@@ -32,6 +33,28 @@ app.listen(PORT, () => {
   console.log(`Listening on port ${PORT}...`);
   console.log(`\t➜  Local:   http://localhost:${PORT}/`);
 });
+
+/**
+ * Guards admin-only routes. Pass ADMIN_TOKEN as `?token=` or as
+ * `Authorization: Bearer <token>`. If ADMIN_TOKEN is unset, these routes are
+ * disabled entirely rather than left open.
+ */
+const requireAdmin = (req: Request, res: Response, next: NextFunction) => {
+  const expected = process.env.ADMIN_TOKEN;
+  if (!expected) {
+    return res.status(503).send("Admin routes are disabled: ADMIN_TOKEN is not set.");
+  }
+  const header = req.get("authorization") ?? "";
+  const given =
+    (req.query.token as string | undefined) ??
+    (header.startsWith("Bearer ") ? header.slice("Bearer ".length) : "");
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return res.status(401).send("Unauthorized");
+  }
+  next();
+};
 
 app.get("/health", async (_req, res) => {
   res.send("ping");
@@ -168,9 +191,11 @@ type SpotifyToken = {
 
 // TODO: move to Redis
 let localToken: SpotifyToken | null = null;
-let localState: string;
+// OAuth state for the in-flight Spotify link. Only an admin can start the
+// flow, so only an admin-initiated callback can match it. Single use.
+let localState: string | null = null;
 
-app.get("/authenticate/spotify", async (_req, res) => {
+app.get("/authenticate/spotify", requireAdmin, async (_req, res) => {
   const state = generateRandomString(16);
   const scope = ["user-read-currently-playing"].join(" ");
 
@@ -202,9 +227,10 @@ app.get("/callback/spotify", async (req, res) => {
     return res.status(400).send("Missing code or state");
   }
 
-  if (state !== localState) {
+  if (localState === null || state !== localState) {
     return res.status(400).send("Invalid state");
   }
+  localState = null;
 
   if (
     !process.env.SPOTIFY_REDIRECT_URI ||
@@ -229,6 +255,11 @@ app.get("/callback/spotify", async (req, res) => {
     },
   });
 
+  if (!tokenRes.ok) {
+    console.error("Spotify token exchange failed:", tokenRes.status);
+    return res.status(502).send("Spotify token exchange failed.");
+  }
+
   const json = await tokenRes.json();
 
   localToken = {
@@ -237,7 +268,8 @@ app.get("/callback/spotify", async (req, res) => {
     expiration: new Date(Date.now() + json.expires_in * 1000),
   };
 
-  res.json(json);
+  // Never echo the tokens back: anyone could be on the other end of this URL.
+  res.send("Spotify linked. You can close this tab.");
 });
 
 const getSpotifyAccessToken = async (): Promise<string> => {
