@@ -2,14 +2,16 @@ import { Applet } from "pixiedust";
 
 class {{properCase name}}Applet extends Applet {
   // Abstract
+  public id = "{{kebabCase name}}";
   public isDone = false;
+  public isActive = true; // Set to false in setup() to skip this applet
 
   constructor(canvas: HTMLCanvasElement) {
     super(canvas);
   }
 
   async setup() {
-    // Perform necessary setup
+    // Reset all per-render state here: the instance is reused across renders
   }
 
   draw() {

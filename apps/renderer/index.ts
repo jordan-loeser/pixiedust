@@ -2,8 +2,7 @@ import { timingSafeEqual } from "crypto";
 import express, { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { JSDOM } from "jsdom";
-import { Applet, Scheduler } from "pixiedust";
+import { Applet, Scheduler, createCanvas } from "pixiedust";
 
 // Import individual applets
 import ConwaysGameOfLifeApplet from "@applets/conways-game-of-life";
@@ -67,11 +66,7 @@ app.get("/health", async (_req, res) => {
 });
 
 // Initialize Applet Scheduler
-const dom = new JSDOM();
-const canvas = dom.window.document.createElement("canvas");
-
-canvas.width = 128;
-canvas.height = 32;
+const canvas = createCanvas(128, 32);
 
 // TODO: implement scheduler UI rather than hard-coding
 

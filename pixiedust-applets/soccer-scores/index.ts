@@ -1,5 +1,4 @@
-import { Image } from "canvas";
-import { Applet, Font, PixelColors, Text } from "pixiedust";
+import { Applet, Font, PixelColors, PixieImage, Text } from "pixiedust";
 import {
   fetchMatch,
   findNearbyMatchEvent,
@@ -78,7 +77,7 @@ type SoccerScoresAppletSchema = {
 
 type Crest = {
   x: number;
-  image: Image | null;
+  image: PixieImage | null;
   /** Hand-drawn crest, preferred over `image` */
   art?: PixelArt;
   /** Team abbreviation, used when there's no art or image */

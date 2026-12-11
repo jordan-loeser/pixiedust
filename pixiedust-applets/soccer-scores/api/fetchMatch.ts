@@ -1,4 +1,4 @@
-import { Image, loadImage } from "canvas";
+import { PixieImage, loadImage } from "pixiedust";
 import {
   ESPNCompetition,
   ESPNCompetitor,
@@ -59,13 +59,13 @@ const fetchJson = async <T>(url: string, ttlMs: number): Promise<T> => {
   return value as T;
 };
 
-const crestCache = new Map<string, Image>();
+const crestCache = new Map<string, PixieImage>();
 
 /**
  * Loads a crest image. Resolves to null on any failure so a missing crest
  * can never hang or break a render.
  */
-export const loadCrest = async (url: string): Promise<Image | null> => {
+export const loadCrest = async (url: string): Promise<PixieImage | null> => {
   const cached = crestCache.get(url);
   if (cached) return cached;
 

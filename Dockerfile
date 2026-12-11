@@ -13,18 +13,14 @@
 # https://github.com/Jordan-Loeser/pixiedust-express/issues/14
 # --------------------------------------------------------------------------
 
-FROM node:18.17.0 as base
+# Full (not -slim) image: the pixiedust build runs `git submodule update` for
+# fonts, which needs git. No system libraries are needed for the canvas:
+# @napi-rs/canvas ships prebuilt Skia binaries.
+FROM node:22.12.0 as base
 
 # Add package file
 WORKDIR /app
 COPY . .
-
-# Install dependencies for node-canvas
-RUN apt-get update && apt-get install -y \
-    libcairo2-dev \
-    libjpeg-dev \
-    libgif-dev \
-    libpango1.0-dev
 
 # Install deps
 RUN yarn install

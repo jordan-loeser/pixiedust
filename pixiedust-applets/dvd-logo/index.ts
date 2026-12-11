@@ -1,5 +1,4 @@
-import { Image } from "canvas";
-import { Applet } from "pixiedust";
+import { Applet, PixieImage, loadImage } from "pixiedust";
 
 const DEFAULT_DURATION_S = 20;
 const DEFAULT_FRAME_RATE = 10; // fps
@@ -36,8 +35,8 @@ class DVDLogoApplet extends Applet {
 
   // Helpers
   private frame: number = 0;
-  private numXPositions: number;
-  private numYPositions: number;
+  private numXPositions = 0;
+  private numYPositions = 0;
   private xPos: number = 0;
   private yPos: number = 0;
   private colorIndex: number = 0;
@@ -46,20 +45,21 @@ class DVDLogoApplet extends Applet {
   private hasHitCorner = false;
 
   // Components
-  private image: Image;
+  private image?: PixieImage;
 
   constructor(canvas: HTMLCanvasElement, config: DVDLogoAppletSchema = {}) {
     super(canvas, config.frameRate ?? DEFAULT_FRAME_RATE);
     this.duration = config.duration ?? DEFAULT_DURATION_S;
     this.showTrail = config.showTrail ?? DEFAULT_SHOW_TRAIL;
-
-    this.image = new Image();
-    this.image.src = `data:image/png;base64,${IMAGE}`; // Base64 encoded image
-    this.numXPositions = this.canvas.width - this.image.width;
-    this.numYPositions = this.canvas.height - this.image.height;
   }
 
   async setup() {
+    if (!this.image) {
+      // Decoded once, on the first render
+      this.image = await loadImage(Buffer.from(IMAGE, "base64"));
+      this.numXPositions = this.canvas.width - this.image.width;
+      this.numYPositions = this.canvas.height - this.image.height;
+    }
     this.frame = 0;
     // Choose a random starting point
     this.xPos = Math.floor(Math.random() * this.numXPositions);
@@ -69,6 +69,7 @@ class DVDLogoApplet extends Applet {
   }
 
   draw() {
+    if (!this.image) throw new Error("Must call .setup() before drawing.");
     if (!this.showTrail)
       this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
 
@@ -101,7 +102,7 @@ class DVDLogoApplet extends Applet {
       this.image.height
     );
     // Draw logo mask
-    this.ctx.drawImage(this.image as any, this.xPos, this.yPos);
+    this.ctx.drawImage(this.image, this.xPos, this.yPos);
 
     // Update velocity
     if (hit[0]) this.xVel *= -1;
