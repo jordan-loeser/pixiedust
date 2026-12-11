@@ -12,7 +12,6 @@
   "author": "Jordan Loeser",
   "license": "ISC",
   "dependencies": {
-    "canvas": "^2.11.2",
     "pixiedust": "*"
   },
   "devDependencies": {

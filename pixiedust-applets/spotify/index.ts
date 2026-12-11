@@ -1,5 +1,4 @@
-import { Image } from "canvas";
-import { Applet, Font, TextMarquee } from "pixiedust";
+import { Applet, Font, PixieImage, TextMarquee, fetchImage } from "pixiedust";
 import { fetchCurrentlyPlaying } from "./api/fetchCurrentlyPlaying";
 
 // Configuration Defaults
@@ -33,7 +32,7 @@ class SpotifyApplet extends Applet {
   private getAccessToken: () => Promise<string>;
 
   // Components
-  private albumCover: Image;
+  private albumCover?: PixieImage;
   private songName?: TextMarquee;
   private artistName?: TextMarquee;
 
@@ -44,7 +43,6 @@ class SpotifyApplet extends Applet {
     this.getAccessToken = config.getAccessToken;
 
     // Internal setup
-    this.albumCover = new Image();
     this.ctx.imageSmoothingEnabled = false;
   }
 
@@ -88,14 +86,9 @@ class SpotifyApplet extends Applet {
       });
       await this.artistName.setup();
 
-      // Load album cover image
-      this.albumCover.src = currentlyPlaying.imageUrl;
-      return new Promise((resolve) => {
-        this.albumCover.onload = () => {
-          this.setupHasBeenCalled = true;
-          resolve();
-        };
-      });
+      // Load album cover image (times out instead of hanging the render)
+      this.albumCover = await fetchImage(currentlyPlaying.imageUrl);
+      this.setupHasBeenCalled = true;
     } catch (e) {
       console.error("Spotify applet render error:", (e as Error).message);
       this.setupHasBeenCalled = true;
@@ -113,7 +106,7 @@ class SpotifyApplet extends Applet {
     if (this.frame === 0) {
       // Draw the image on the first frame
       this.ctx.drawImage(
-        this.albumCover as any,
+        this.albumCover!,
         PADDING,
         PADDING,
         this.canvas.height - 2 * PADDING,

@@ -6,7 +6,7 @@ A [PlatformIO](https://platformio.org/) project that pulls animated GIFs from a 
 
 ```
 Applets (TypeScript)
-        │  rendered server-side via node-canvas
+        │  rendered server-side on a canvas
         ▼
 Renderer (Express)
         │  encodes frames as animated GIF
