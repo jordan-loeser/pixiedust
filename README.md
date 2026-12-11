@@ -40,6 +40,31 @@ $ yarn dev
 
 ## Deploying
 
+> **This is the `cloud-run` branch.** It's a snapshot of pixiedust from just before
+> `main` moved its hosting from Google Cloud Run to [Modal](https://modal.com). Use it
+> if you'd rather run the renderer as a plain Docker container on Cloud Run (or
+> anywhere else that runs Docker) than on Modal. It works as of December 2026, but
+> it isn't actively maintained: new applets and fixes land on `main`.
+
+### Deploy your own on Cloud Run
+
+Needs Node 22 locally, the [gcloud CLI](https://cloud.google.com/sdk/docs/install),
+and a GCP project with billing enabled.
+
+```
+$ gcloud run deploy pixiedust --source . --region us-central1 --max-instances 1 \
+    --set-env-vars ADMIN_TOKEN=$(openssl rand -hex 32),MTAPI_URL=<your MTAPI>,SPOTIFY_CLIENT_ID=<id>,SPOTIFY_CLIENT_SECRET=<secret>,SPOTIFY_REDIRECT_URI=https://<service-url>/callback/spotify
+```
+
+`--source .` builds the root `Dockerfile` with Cloud Build. Keep `--max-instances 1`:
+the applet rotation and the Spotify token live in memory, so several instances would
+each keep their own. Point the firmware's `RENDERER_URL` at `https://<service-url>/render`,
+or put a hostname you control in front of it with the Cloudflare Worker in
+[`deploy/cloudflare` on `main`](https://github.com/jordan-loeser/pixiedust/tree/main/deploy/cloudflare)
+so you can move hosts later without reflashing.
+
+### The original deployment (for reference)
+
 The renderer runs on Cloud Run (service `pixiedust-express`, region `us-central1`, GCP project `smart-led-matrix`). Cloud Build builds the root `Dockerfile` with [`cloudbuild.yaml`](./cloudbuild.yaml), pushes the image to Artifact Registry, and rolls out a new revision.
 
 1. Work on a branch (`applet/<name>` by convention), open a PR, and merge it into `main`.
