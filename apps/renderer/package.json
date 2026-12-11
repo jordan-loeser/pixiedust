@@ -15,6 +15,7 @@
   "dependencies": {
     "@applets/conways-game-of-life": "*",
     "@applets/dvd-logo": "*",
+    "@applets/holiday": "*",
     "@applets/nyctrainsign": "*",
     "@applets/soccer-scores": "*",
     "@applets/spotify": "*",

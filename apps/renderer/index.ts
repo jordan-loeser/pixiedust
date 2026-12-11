@@ -12,6 +12,12 @@ import NYCTrainApplet, { Direction } from "@applets/nyctrainsign";
 import SoccerScoresApplet from "@applets/soccer-scores";
 import SpotifyApplet from "@applets/spotify";
 import {
+  FireplaceApplet,
+  HolidayRotationApplet as WinterRotationApplet,
+  LightStringApplet,
+  SnowfallApplet,
+} from "@applets/holiday";
+import {
   FallingLeavesApplet,
   HarvestTableApplet,
   HolidayRotationApplet,
@@ -145,6 +151,17 @@ const thanksgivingDay = new HolidayRotationApplet(canvas, {
   ],
 });
 scheduler.interleave(thanksgivingDay);
+
+// December (Dec 1 through Jan 1, New York time): a holiday applet plays after
+// every regular slot, cycling through this pool. Skipped the rest of the year.
+const winter = new WinterRotationApplet(canvas, {
+  applets: [
+    new FireplaceApplet(canvas),
+    new SnowfallApplet(canvas, { menorah: true, text: "" }),
+    new LightStringApplet(canvas, { palette: "classic", text: "HAPPY HOLIDAYS!!!" }),
+  ],
+});
+scheduler.interleave(winter);
 
 enum Format {
   GIF = "gif",
