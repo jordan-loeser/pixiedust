@@ -370,6 +370,9 @@ void fetchTask(void *)
   // session, can be reused between requests.
   HTTPClient http;
   http.setReuse(true);
+  // The server renders the whole GIF before sending any of it, and renders
+  // can take over 5 s, HTTPClient's default wait for response headers.
+  http.setTimeout(READ_TIMEOUT_MS);
   const char *headerKeys[] = {"X-Applet"};
   http.collectHeaders(headerKeys, 1);
 

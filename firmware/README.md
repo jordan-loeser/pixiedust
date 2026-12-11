@@ -102,7 +102,7 @@ Every version is pinned. Unpinned, a fresh install pulls Adafruit TinyUSB 3.x, w
 | `WIDTH` | 128 | Matrix width in pixels |
 | `HEIGHT` | 32 | Matrix height in pixels |
 | `MAX_GIF_BYTES` | 1 MB | Largest response accepted |
-| `READ_TIMEOUT_MS` | 15000 | Deadline for downloading one GIF |
+| `READ_TIMEOUT_MS` | 15000 | Deadline for downloading one GIF, and how long to wait for the server to start responding (renders take several seconds) |
 | `BACKOFF_MIN_MS` / `BACKOFF_MAX_MS` | 1000 / 30000 | Retry backoff after a failed download |
 | `DEBUG` | false | Enable serial-wait and status LED messages. Set to `false` before standalone upload. |
 | `bitDepth` | 5 | Protomatter color depth (bits per channel) |
