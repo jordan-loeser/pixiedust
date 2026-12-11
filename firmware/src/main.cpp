@@ -5,7 +5,13 @@
 #include <AnimatedGIF.h>
 #include <Adafruit_NeoPixel.h>
 #include <esp_heap_caps.h>
+#include <ArduinoOTA.h>
 #include "secrets.h"
+
+// Over-the-air updates are on when secrets.h defines OTA_PASSWORD.
+#ifndef OTA_HOSTNAME
+#define OTA_HOSTNAME "pixiedust" // Reachable as pixiedust.local
+#endif
 
 #define DEBUG false // REMINDER: set to "false" before uploading as standalone
 
@@ -55,9 +61,11 @@ uint8_t oePin = 14;
 // Display settings
 uint8_t bitDepth = 5;
 
-// Initialize the matrix
+// Initialize the matrix. Double buffering: show() fills a back buffer that
+// is swapped in between refreshes, so the panel never scans out a half-drawn
+// frame (single-buffered, that showed up as tearing and flicker).
 Adafruit_Protomatter matrix(
-    WIDTH, bitDepth, rgbCount, rgbPins, addrCount, addrPins, clockPin, latchPin, oePin, false);
+    WIDTH, bitDepth, rgbCount, rgbPins, addrCount, addrPins, clockPin, latchPin, oePin, true);
 
 // FUNCTION DECLARATIONS ---------------------------------------------------
 // A downloaded GIF. The buffer lives in PSRAM and must stay allocated for as
@@ -76,6 +84,8 @@ bool downloadGIF(HTTPClient &http, const char *url, GIFData &out);
 void fetchTask(void *);
 void freeGIF(GIFData &gif);
 void setStatus(const char *message, uint32_t color);
+void setupOTA();
+void handleOTA();
 
 // ANIMATEDGIF LIBRARY STUFF -----------------------------------------------
 
@@ -199,6 +209,7 @@ void err(int x)
   {                                   // Loop forever...
     digitalWrite(LED_BUILTIN, i & 1); // LED on/off blink to alert user
     setStatus("A terminal error occured.", RED);
+    handleOTA(); // A stuck sign can still be updated over the air
     delay(x);
   }
 }
@@ -210,6 +221,9 @@ QueueHandle_t readyQueue;
 
 // Request URL, including ?device=<DEVICE_ID> when that is defined.
 String requestURL;
+
+// Set while an over-the-air update is writing flash; the fetcher pauses.
+volatile bool otaInProgress = false;
 
 void setup()
 {
@@ -239,6 +253,9 @@ void setup()
 
   Serial.println("Connected to WiFi");
   printWifiStatus();
+
+  // Before anything else can fail, so a bad build can be replaced remotely
+  setupOTA();
 
   // Protomatter (RGB Matrix) setup
   setStatus("Initializing Protomatter", GREEN);
@@ -307,6 +324,8 @@ bool openNextGIF()
 
 void loop()
 {
+  handleOTA();
+
   if (!GIFisOpen)
   {
     // Nothing to play yet (first boot, or the last GIF failed): wait for one
@@ -357,6 +376,12 @@ void fetchTask(void *)
   uint32_t backoff = BACKOFF_MIN_MS;
   for (;;)
   {
+    if (otaInProgress)
+    {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+
     // Only download once the slot is free, so the waiting GIF is never
     // more than one GIF old.
     if (uxQueueSpacesAvailable(readyQueue) == 0)
@@ -389,6 +414,36 @@ void fetchTask(void *)
 }
 
 // FUNCTION DEFINITIONS ----------------------------------------------------
+
+// Over-the-air updates (`pio run -e ota -t upload`), password-protected and
+// reachable only on the local network. A no-op unless OTA_PASSWORD is set.
+void setupOTA()
+{
+#ifdef OTA_PASSWORD
+  ArduinoOTA.setHostname(OTA_HOSTNAME);
+  ArduinoOTA.setPassword(OTA_PASSWORD);
+  ArduinoOTA.onStart([]()
+                     {
+    otaInProgress = true;
+    Serial.println("OTA update starting"); });
+  ArduinoOTA.onEnd([]()
+                   { Serial.println("OTA update finished, rebooting"); });
+  ArduinoOTA.onError([](ota_error_t error)
+                     {
+    Serial.printf("OTA update failed (error %u)\n", error);
+    otaInProgress = false; });
+  ArduinoOTA.begin();
+  Serial.printf("OTA updates enabled at %s.local\n", OTA_HOSTNAME);
+#endif
+}
+
+void handleOTA()
+{
+#ifdef OTA_PASSWORD
+  ArduinoOTA.handle();
+#endif
+}
+
 void drawTestGraphic()
 {
   for (int x = 0; x < matrix.width(); x++)

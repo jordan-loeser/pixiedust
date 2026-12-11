@@ -29,6 +29,7 @@ The firmware runs two tasks so the display never waits on the network:
   - Plays the current GIF frame by frame with AnimatedGIF.
   - When it ends, swaps in the waiting GIF. If the next one hasn't arrived yet, it replays the current GIF rather than freezing.
   - Frees the old buffer only after `GIF.close()`, since AnimatedGIF reads it lazily during playback.
+  - Protomatter is double-buffered: each frame is drawn to a back buffer and swapped in between refreshes, so the panel never shows a half-drawn frame.
 
 Serial output logs each download (applet id from the `X-Applet` header, size, time, free PSRAM) and the gap between one GIF ending and the next starting.
 
@@ -107,6 +108,18 @@ Every version is pinned. Unpinned, a fresh install pulls Adafruit TinyUSB 3.x, w
 | `bitDepth` | 5 | Protomatter color depth (bits per channel) |
 
 ## Upload Instructions
+
+### Over the air (once the sign runs OTA-enabled firmware)
+
+Set `OTA_PASSWORD` in `secrets.h` before the first USB flash. After that, from the same Wi-Fi network:
+
+```bash
+pio run -e ota -t upload
+```
+
+`ota.py` reads the password and hostname (`OTA_HOSTNAME`, default `pixiedust`, so `pixiedust.local`) from `secrets.h`. The sign keeps answering OTA even when it's stuck in an error blink, as long as it reached Wi-Fi. A build that crashes before connecting to Wi-Fi still needs USB.
+
+### Over USB
 
 1. Hold the **BOOT** button on the MatrixPortal.
 2. While holding BOOT, press and release **RESET**.
