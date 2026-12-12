@@ -2,10 +2,16 @@ import { Applet } from "pixiedust";
 import TrainSign from "./widgets/TrainSign";
 import { fetchStation } from "./api/fetchTrainTimes";
 import { Direction, Station } from "./api/types";
+import { Theme, themeTrain } from "./data/themes";
 
 type NYCTrainSignAppletSchema = {
   stationId: Station["id"];
   direction: Direction;
+  /**
+   * In season, a made-up train replaces the second real arrival, sorted
+   * into place by its arrival time. See data/themes.ts.
+   */
+  theme?: Theme;
 };
 
 class NYCTrainSignApplet extends Applet {
@@ -17,6 +23,7 @@ class NYCTrainSignApplet extends Applet {
   // Config Options
   private stationId: Station["id"];
   private direction: Direction;
+  private theme?: Theme;
 
   // Train data
   private station?: Station;
@@ -26,9 +33,10 @@ class NYCTrainSignApplet extends Applet {
 
   constructor(canvas: HTMLCanvasElement, config: NYCTrainSignAppletSchema) {
     super(canvas);
-    const { stationId, direction } = config;
+    const { stationId, direction, theme } = config;
     this.stationId = stationId;
     this.direction = direction;
+    this.theme = theme;
   }
 
   async setup() {
@@ -43,10 +51,18 @@ class NYCTrainSignApplet extends Applet {
           : this.station.southbound;
 
       if (trains.length > 0) {
+        const real = trains.shift();
+        const fake = this.theme && themeTrain(this.theme);
+        // Keep arrival order, as the real sign does
+        const [topTrain, bottomTrain] = fake
+          ? [real, fake].sort(
+              (a, b) => a!.arrivalTime.getTime() - b!.arrivalTime.getTime()
+            )
+          : [real, trains.shift()];
         this.sign = new TrainSign({
           ctx: this.ctx,
-          topTrain: trains.shift(),
-          bottomTrain: trains.shift(),
+          topTrain,
+          bottomTrain,
         });
 
         await this.sign.setup();
@@ -68,3 +84,4 @@ class NYCTrainSignApplet extends Applet {
 export default NYCTrainSignApplet;
 
 export { Direction, Station };
+export type { Theme };

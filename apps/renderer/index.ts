@@ -75,6 +75,7 @@ const scheduler = new Scheduler();
 const uptown18th = new NYCTrainApplet(canvas, {
   stationId: "131",
   direction: Direction.NORTH,
+  theme: "holidays", // December: a made-up train in one of the two rows
 });
 scheduler.register(uptown18th);
 
@@ -90,6 +91,7 @@ scheduler.register(arsenal);
 const downtown18th = new NYCTrainApplet(canvas, {
   stationId: "131",
   direction: Direction.SOUTH,
+  theme: "holidays", // December: a made-up train in one of the two rows
 });
 scheduler.register(downtown18th);
 
@@ -112,6 +114,7 @@ scheduler.register(spotify);
 const uptown14th = new NYCTrainApplet(canvas, {
   stationId: "A31",
   direction: Direction.NORTH,
+  theme: "holidays", // December: a made-up train in one of the two rows
 });
 scheduler.register(uptown14th);
 
@@ -120,6 +123,7 @@ scheduler.register(spotify);
 const downtown14th = new NYCTrainApplet(canvas, {
   stationId: "A31",
   direction: Direction.SOUTH,
+  theme: "holidays", // December: a made-up train in one of the two rows
 });
 scheduler.register(downtown14th);
 
