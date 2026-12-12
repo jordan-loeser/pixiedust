@@ -32,6 +32,7 @@ class TrainSignRow extends Widget {
   private frame: number;
   private setupHasBeenCalled = false;
   private route: Route;
+  private color: string;
   private routeText: Text;
   private marquee: TextMarquee;
   private timeText: Text;
@@ -46,6 +47,7 @@ class TrainSignRow extends Widget {
     this.frame = 0;
 
     this.route = options.route;
+    this.color = options.color ?? ROUTE_METADATA[options.route]?.color ?? "#808183";
 
     const msReminaing =
       options.arrivalTime.getTime() - new Date(Date.now()).getTime();
@@ -58,7 +60,7 @@ class TrainSignRow extends Widget {
       y: 1,
       pixelColors: {
         "0": null, // background
-        "1": "#000", // foreground
+        "1": options.ink ?? "#000", // foreground
         "2": "null", // glow
       },
     });
@@ -112,7 +114,7 @@ class TrainSignRow extends Widget {
     // TODO: deduplicate repeated drawing by clearing smaller rects
     // TODO: if route isExpress, draw diamond instead
     this.ctx.beginPath();
-    this.ctx.fillStyle = ROUTE_METADATA[this.route].color;
+    this.ctx.fillStyle = this.color;
     this.ctx.arc(RADIUS + PADDING_START, RADIUS, RADIUS, 0, 2 * Math.PI);
     this.ctx.fill();
     this.ctx.closePath();

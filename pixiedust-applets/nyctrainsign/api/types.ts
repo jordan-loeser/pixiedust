@@ -13,6 +13,10 @@ export type Train = {
   route: Route;
   terminal: Station["name"];
   arrivalTime: Date;
+  /** Bullet color, for routes not in ROUTE_METADATA. */
+  color?: string;
+  /** Letter color in the bullet. Default black. */
+  ink?: string;
 };
 
 export type Station = {
