@@ -10,6 +10,8 @@ export type MatchTeam = {
   homeAway: "home" | "away";
   score: string | null;
   shootoutScore: number | null;
+  /** ESPN's winner flag; null if ESPN didn't send one */
+  winner: boolean | null;
   /** "#rrggbb" or null */
   color: string | null;
   /** "#rrggbb" or null */
@@ -46,6 +48,7 @@ export type ESPNCompetitor = {
   homeAway: "home" | "away";
   score?: ESPNScore;
   shootoutScore?: number;
+  winner?: boolean;
   team: {
     id: string;
     abbreviation: string;

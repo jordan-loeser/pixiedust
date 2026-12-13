@@ -16,6 +16,7 @@ const DEFAULT_FRAME_RATE = 10;
 const DEFAULT_PRE_MATCH_MINUTES = 30;
 const DEFAULT_POST_MATCH_MINUTES = 90;
 const DEFAULT_TIME_ZONE = "America/New_York";
+const DEFAULT_SHOW_RESULTS = "wins";
 
 // Layout (128x32): [home crest] [score / status] [away crest]
 const CREST_SIZE = 28;
@@ -64,10 +65,16 @@ type SoccerScoresAppletSchema = {
   preMatchMinutes?: number;
   /** Keep showing the result this many minutes after the estimated final whistle. */
   postMatchMinutes?: number;
+  /**
+   * Which finished matches to show: "wins" hides draws and losses, "all"
+   * shows every result. Pre-match and live screens are unaffected.
+   */
+  showResults?: "wins" | "all";
   /** IANA time zone for kickoff times. */
   timeZone?: string;
   /**
-   * Pin a specific match (requires `league`), ignoring the schedule window.
+   * Pin a specific match (requires `league`), ignoring the schedule window
+   * and `showResults`.
    * Intended for previews and testing.
    */
   eventId?: string;
@@ -96,6 +103,7 @@ class SoccerScoresApplet extends Applet {
   private preMatchMs: number;
   private postMatchMs: number;
   private timeZone: string;
+  private showResults: "wins" | "all";
   private pinned?: { id: string; league: string };
 
   // Per-render state
@@ -115,6 +123,7 @@ class SoccerScoresApplet extends Applet {
     this.postMatchMs =
       (config.postMatchMinutes ?? DEFAULT_POST_MATCH_MINUTES) * 60 * 1000;
     this.timeZone = config.timeZone ?? DEFAULT_TIME_ZONE;
+    this.showResults = config.showResults ?? DEFAULT_SHOW_RESULTS;
 
     if (config.eventId) {
       if (!config.league) throw new Error("`eventId` requires `league`.");
@@ -234,7 +243,12 @@ class SoccerScoresApplet extends Applet {
     if (!event) return null;
 
     const match = await fetchMatch(event.league, event.id);
-    return isMatchShowable(match, now, this.preMatchMs, this.postMatchMs)
+    return isMatchShowable(match, now, {
+      preMatchMs: this.preMatchMs,
+      postMatchMs: this.postMatchMs,
+      teamId: this.teamId,
+      winsOnly: this.showResults === "wins",
+    })
       ? match
       : null;
   }
