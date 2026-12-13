@@ -28,6 +28,11 @@ export class Scheduler {
     this.applets = this.applets.flatMap((a) => [a, applet]);
   }
 
+  /** Number of slots in the rotation. */
+  get length(): number {
+    return this.applets.length;
+  }
+
   /**
    * Retrieves the next applet in a round-robin fashion.
    * @throws Will throw an error if no applets are registered.

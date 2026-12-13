@@ -70,6 +70,40 @@ const canvas = createCanvas(128, 32);
 
 // TODO: implement scheduler UI rather than hard-coding
 
+/**
+ * One scheduler slot shared by applets whose seasons don't overlap: plays the
+ * first one that has something to show, or returns null if none do.
+ */
+class FirstActiveApplet extends Applet {
+  public id = "first-active";
+  public isDone = true;
+  public isActive = false;
+
+  constructor(canvas: HTMLCanvasElement, private applets: Applet[]) {
+    super(canvas);
+  }
+
+  async setup() {}
+
+  draw() {}
+
+  async encodeAsGif() {
+    for (const applet of this.applets) {
+      const buf = await applet.encodeAsGif();
+      if (buf) return buf;
+    }
+    return null;
+  }
+
+  async encodeAsWebP() {
+    for (const applet of this.applets) {
+      const buf = await applet.encodeAsWebP();
+      if (buf) return buf;
+    }
+    return null;
+  }
+}
+
 const scheduler = new Scheduler();
 
 const uptown18th = new NYCTrainApplet(canvas, {
@@ -79,11 +113,10 @@ const uptown18th = new NYCTrainApplet(canvas, {
 });
 scheduler.register(uptown18th);
 
+// Spotify gets every other slot; see the interleave at the end of the schedule.
 const spotify = new SpotifyApplet(canvas, {
   getAccessToken: () => getSpotifyAccessToken(),
 });
-scheduler.register(spotify);
-
 // Arsenal scores (ESPN team 359); skipped automatically outside match time
 const arsenal = new SoccerScoresApplet(canvas, { teamId: "359" });
 scheduler.register(arsenal);
@@ -94,8 +127,6 @@ const downtown18th = new NYCTrainApplet(canvas, {
   theme: "holidays", // December: a made-up train in one of the two rows
 });
 scheduler.register(downtown18th);
-
-scheduler.register(spotify);
 
 const conways2 = new ConwaysGameOfLifeApplet(canvas, {
   layers: [{ cellColor: "orange" }, { cellColor: "blue" }],
@@ -109,16 +140,12 @@ scheduler.register(dvdLogo);
 
 scheduler.register(arsenal);
 
-scheduler.register(spotify);
-
 const uptown14th = new NYCTrainApplet(canvas, {
   stationId: "A31",
   direction: Direction.NORTH,
   theme: "holidays", // December: a made-up train in one of the two rows
 });
 scheduler.register(uptown14th);
-
-scheduler.register(spotify);
 
 const downtown14th = new NYCTrainApplet(canvas, {
   stationId: "A31",
@@ -128,8 +155,6 @@ const downtown14th = new NYCTrainApplet(canvas, {
 scheduler.register(downtown14th);
 
 scheduler.register(arsenal);
-
-scheduler.register(spotify);
 
 const dvdLogoWithTrail = new DVDLogoApplet(canvas, { showTrail: true });
 scheduler.register(dvdLogoWithTrail);
@@ -141,6 +166,7 @@ scheduler.register(turkeyTrot);
 
 // Thanksgiving Day only: a holiday applet plays after every regular slot,
 // cycling through this pool. Inactive (and skipped) every other day.
+// It shares one slot with the December pool below.
 const thanksgivingDay = new HolidayRotationApplet(canvas, {
   window: "day",
   applets: [
@@ -149,7 +175,6 @@ const thanksgivingDay = new HolidayRotationApplet(canvas, {
     new HarvestTableApplet(canvas),
   ],
 });
-scheduler.interleave(thanksgivingDay);
 
 // December (Dec 1 through Jan 1, New York time): a holiday applet plays after
 // every regular slot, cycling through this pool. Skipped the rest of the year.
@@ -160,7 +185,13 @@ const winter = new WinterRotationApplet(canvas, {
     new LightStringApplet(canvas, { palette: "classic", text: "HAPPY HOLIDAYS!!!" }),
   ],
 });
-scheduler.interleave(winter);
+scheduler.interleave(new FirstActiveApplet(canvas, [thanksgivingDay, winter]));
+
+// Spotify plays every other slot while something is playing; otherwise it
+// returns null and the rotation carries on without it.
+scheduler.interleave(spotify);
+
+let lastApplet: Applet | null = null;
 
 enum Format {
   GIF = "gif",
@@ -176,14 +207,24 @@ const encode = async (applet: Applet, format: Format) => {
 
 app.get("/render", async (req, res) => {
   const format = req.query.format as Format;
-  let applet = scheduler.getApplet();
-  let buffer = await encode(applet, format);
+  // Never play the same applet twice in a row. That happens when the slot
+  // between two turns of an interleaved applet (e.g. Spotify) returns null.
+  // After a full lap with nothing else, allow the repeat.
+  let tries = 0;
+  const next = async () => {
+    const applet = scheduler.getApplet();
+    tries += 1;
+    if (applet === lastApplet && tries <= scheduler.length) return { applet, buffer: null, repeat: true };
+    return { applet, buffer: await encode(applet, format), repeat: false };
+  };
 
+  let { applet, buffer, repeat } = await next();
   while (buffer === null) {
-    console.log(`${applet.id} returned null buffer, trying next applet...`);
-    applet = scheduler.getApplet();
-    buffer = await encode(applet, format);
+    if (!repeat) console.log(`${applet.id} returned null buffer, trying next applet...`);
+    ({ applet, buffer, repeat } = await next());
   }
+  console.log(`rendered ${applet.id}`);
+  lastApplet = applet;
 
   res.set("Content-Type", format === Format.WebP ? "image/webp" : "image/gif");
   res.send(buffer);
