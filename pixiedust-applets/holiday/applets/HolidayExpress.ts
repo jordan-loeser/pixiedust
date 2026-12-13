@@ -23,6 +23,8 @@ export type HolidayTrain = {
   terminal: string;
   /** Minutes away, or a word like "DLY". 0 shows in orange, like the real sign. */
   time: number | string;
+  /** Hang the bullet like an ornament: a little cap on top and a glint. */
+  ornament?: boolean;
 };
 
 const YELLOW = "#fccc0a";
@@ -37,7 +39,7 @@ const ORANGE_LINE = "#ff6319";
 
 export const HOLIDAY_TRAINS: HolidayTrain[][] = [
   [
-    { route: "N", color: YELLOW, terminal: "North Pole", time: 2 },
+    { route: "N", color: YELLOW, terminal: "North Pole", time: 2, ornament: true },
     { route: "8", color: BLUE, ink: "#fff", terminal: "Eight Crazy Nights", time: 8 },
   ],
   [
@@ -53,7 +55,7 @@ export const HOLIDAY_TRAINS: HolidayTrain[][] = [
     { route: "D", color: ORANGE_LINE, terminal: "Dreidel Spin - all stops", time: 1 },
   ],
   [
-    { route: "2", color: RED, ink: "#fff", terminal: "Mistletoe", time: 0 },
+    { route: "2", color: RED, ink: "#fff", terminal: "Mistletoe", time: 0, ornament: true },
     { route: "5", color: GREEN, ink: "#fff", terminal: "5 Golden Rings", time: 5 },
   ],
 ];
@@ -120,6 +122,18 @@ class SpoofRow {
     ctx.arc(RADIUS + 1, RADIUS, RADIUS, 0, 2 * Math.PI);
     ctx.fill();
     ctx.closePath();
+    if (this.train.ornament) {
+      // A silver cap and hanging loop over the top of the bullet, and a glint
+      ctx.fillStyle = "#000";
+      ctx.fillRect(4, -1, 7, 3);
+      ctx.fillStyle = "#c8ccd8";
+      ctx.fillRect(5, 0, 5, 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(6, 0, 1, 1);
+      ctx.fillStyle = "#e8f0ff";
+      ctx.fillRect(3, 4, 1, 2);
+      ctx.fillRect(4, 3, 1, 1);
+    }
     this.marquee.scrollAndDraw(scroll && !this.marquee.isDone ? 1 : 0);
     // Clear behind the time so a long terminal doesn't run under it
     ctx.fillStyle = "#000";
