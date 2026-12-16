@@ -141,3 +141,6 @@ build/
 
 # AI tooling
 .cursor/
+# Cloudflare Worker: personal config and local state
+deploy/cloudflare/wrangler.toml
+.wrangler/

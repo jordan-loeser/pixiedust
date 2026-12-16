@@ -1,0 +1,12 @@
+# Copy to wrangler.toml (gitignored) and fill in your hostname and renderer URL.
+name = "pixiedust-sign"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+routes = [
+  { pattern = "sign.example.com", custom_domain = true },
+]
+
+[vars]
+# Where the renderer runs today: a Cloud Run URL, a *.modal.run URL, etc.
+ORIGIN = "https://your-renderer.example.com"
